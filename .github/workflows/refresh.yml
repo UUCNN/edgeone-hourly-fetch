@@ -1,0 +1,36 @@
+name: Refresh EdgeOne cache
+
+on:
+  schedule:
+    # Run once per hour (UTC); minute 17 avoids the busiest top-of-hour period.
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edgeone-cache-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger EdgeOne refresh
+        env:
+          REFRESH_URL: ${{ secrets.EDGEONE_REFRESH_URL }}
+        run: |
+          if [ -z "$REFRESH_URL" ]; then
+            echo "Missing GitHub Actions secret: EDGEONE_REFRESH_URL"
+            exit 1
+          fi
+
+          curl --fail --show-error --silent \
+            --retry 3 \
+            --retry-delay 5 \
+            --retry-all-errors \
+            --request POST \
+            "$REFRESH_URL"
+          echo
