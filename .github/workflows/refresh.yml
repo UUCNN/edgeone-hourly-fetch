@@ -2,7 +2,7 @@ name: Refresh EdgeOne cache
 
 on:
   schedule:
-    # Run once per hour (UTC); minute 17 avoids the busiest top-of-hour period.
+    # Run once per hour (UTC).
     - cron: '17 * * * *'
   workflow_dispatch:
 
@@ -22,15 +22,54 @@ jobs:
         env:
           REFRESH_URL: ${{ secrets.EDGEONE_REFRESH_URL }}
         run: |
+          set -euo pipefail
+
           if [ -z "$REFRESH_URL" ]; then
-            echo "Missing GitHub Actions secret: EDGEONE_REFRESH_URL"
+            echo "ERROR: Missing GitHub Actions secret EDGEONE_REFRESH_URL"
             exit 1
           fi
 
-          curl --fail --show-error --silent \
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+
+          echo "Calling EdgeOne refresh endpoint..."
+          http_code="$(curl --silent --show-error \
             --retry 3 \
             --retry-delay 5 \
             --retry-all-errors \
+            --output "$response_file" \
+            --write-out '%{http_code}' \
             --request POST \
-            "$REFRESH_URL"
+            "$REFRESH_URL")"
+
+          echo "HTTP status: $http_code"
+          cat "$response_file"
           echo
+
+          if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
+            echo "ERROR: EdgeOne returned a non-2xx HTTP status."
+            exit 1
+          fi
+
+          if ! jq -e '.ok == true' "$response_file" >/dev/null; then
+            echo "ERROR: EdgeOne response did not contain ok=true."
+            exit 1
+          fi
+
+          updated="$(jq -r '.updated // false' "$response_file")"
+          skipped="$(jq -r '.skipped // false' "$response_file")"
+          reason="$(jq -r '.reason // "none"' "$response_file")"
+          fetched_at="$(jq -r '.metadata.fetchedAt // "unknown"' "$response_file")"
+
+          echo "Updated: $updated"
+          echo "Skipped: $skipped"
+          echo "Reason: $reason"
+          echo "Upstream fetchedAt: $fetched_at"
+
+          if [ "$updated" = "true" ]; then
+            echo "SUCCESS: EdgeOne cache was refreshed."
+          elif [ "$skipped" = "true" ]; then
+            echo "WARNING: Request reached EdgeOne, but refresh was skipped: $reason"
+          else
+            echo "WARNING: EdgeOne accepted the request but did not report an update."
+          fi
