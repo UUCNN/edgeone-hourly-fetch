@@ -2,8 +2,8 @@ name: Refresh EdgeOne cache
 
 on:
   schedule:
-    # Run once per hour (UTC).
-    - cron: '17 * * * *'
+    # Run once per hour (UTC); moved to minute 37 to refresh the schedule trigger.
+    - cron: '37 * * * *'
   workflow_dispatch:
 
 permissions:
