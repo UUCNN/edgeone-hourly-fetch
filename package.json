@@ -1,0 +1,10 @@
+{
+  "name": "edgeone-hourly-fetch-cache",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Refresh the upstream content on request when the cached copy reaches 60 minutes, and serve the last successful response.",
+  "dependencies": {
+    "@edgeone/pages-blob": "*"
+  }
+}
